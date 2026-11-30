@@ -21,6 +21,8 @@
 
 __all__ = ["PrepareForOnSky"]
 
+import asyncio
+
 import yaml
 from lsst.ts import salobj
 from lsst.ts.observatory.control.auxtel import ATCS, LATISS, ATCSUsages, LATISSUsages
@@ -55,6 +57,8 @@ class PrepareForOnSky(salobj.BaseScript):
         self.atcs = None
         self.latiss = None
         self.atbuilding = None
+
+        self.track_for_time = 5.0
 
     @classmethod
     def get_schema(cls):
@@ -133,6 +137,11 @@ class PrepareForOnSky(salobj.BaseScript):
             await self.close_vent_gates_if_open()
 
         await self.atcs.prepare_for_onsky()
+
+        # TO-DO (SSW-3283): Remove once the pointing and scheduler are fixed.
+        await self.atcs.start_tracking()
+        await asyncio.sleep(self.track_for_time)
+        await self.atcs.stop_tracking()
 
     async def close_vent_gates_if_open(self) -> None:
         """Stop the extraction fan and close the vent gate if open.
