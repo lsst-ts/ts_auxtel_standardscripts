@@ -52,3 +52,4 @@ htmlcov/
 .idea/
 doc/_build/
 doc/version.py
+.LICENSE.txt

@@ -1,6 +1,6 @@
-# This file is part of ts_auxtel_standardscripts
+# This file is part of ts_auxtel_standardscripts.
 #
-# Developed for the Vera Rubin Observatory.
+# Developed for the Vera C. Rubin Observatory Telescope and Site Systems.
 # This product includes software developed by the LSST Project
 # (https://www.lsst.org).
 # See the COPYRIGHT file at the top-level directory of this distribution
@@ -13,13 +13,15 @@
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 # GNU General Public License for more details.
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 __all__ = ["PrepareForOnSky"]
+
+import asyncio
 
 import yaml
 from lsst.ts import salobj
@@ -55,6 +57,8 @@ class PrepareForOnSky(salobj.BaseScript):
         self.atcs = None
         self.latiss = None
         self.atbuilding = None
+
+        self.track_for_time = 5.0
 
     @classmethod
     def get_schema(cls):
@@ -133,6 +137,11 @@ class PrepareForOnSky(salobj.BaseScript):
             await self.close_vent_gates_if_open()
 
         await self.atcs.prepare_for_onsky()
+
+        # TO-DO (SSW-3283): Remove once the pointing and scheduler are fixed.
+        await self.atcs.start_tracking()
+        await asyncio.sleep(self.track_for_time)
+        await self.atcs.stop_tracking()
 
     async def close_vent_gates_if_open(self) -> None:
         """Stop the extraction fan and close the vent gate if open.
