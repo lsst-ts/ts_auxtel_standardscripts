@@ -8,6 +8,15 @@ Version History
 
 .. towncrier release notes start
 
+v0.4.2 (2026-12-01)
+===================
+
+New Features
+------------
+
+- In prepare_for/onsky,py, added short tracking sequence at the end of the script to ensure the ATPtg currentTargetStatus is updated for the start of the night. (`SSW-3282 <https://rubinobs.atlassian.net//browse/SSW-3282>`_)
+
+
 v0.4.1 (2026-06-30)
 ===================
 
