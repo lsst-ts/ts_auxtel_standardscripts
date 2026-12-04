@@ -20,6 +20,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import unittest
+from unittest.mock import AsyncMock
 
 from lsst.ts import standardscripts
 from lsst.ts.auxtel.standardscripts.atdome import OpenDome
@@ -35,6 +36,16 @@ class TestOpenDome(
         self.atcs_mock = ATCSMock()
 
         return self.script, self.atcs_mock
+
+    async def test_run_passes_wind(self):
+        async with self.make_script():
+            await self.configure_script()
+            self.script.get_wind = AsyncMock(return_value=(12.0, 30.0))
+            self.script.atcs.open_dome_shutter = AsyncMock()
+            await self.script.run()
+            self.script.atcs.open_dome_shutter.assert_awaited_once_with(
+                wind_speed=12.0, wind_direction=30.0
+            )
 
 
 if __name__ == "__main__":

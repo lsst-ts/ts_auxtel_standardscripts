@@ -22,6 +22,7 @@
 import logging
 import random
 import unittest
+from unittest.mock import AsyncMock
 
 from lsst.ts import standardscripts
 from lsst.ts.auxtel.standardscripts import Shutdown
@@ -48,6 +49,16 @@ class TestShutdown(
             # TODO: Have to think about how to test this script.
 
             # await self.run_script()
+
+    async def test_run_passes_wind(self):
+        async with self.make_script():
+            await self.configure_script()
+            self.script.get_wind = AsyncMock(return_value=(12.0, 30.0))
+            self.script.attcs.shutdown = AsyncMock()
+            await self.script.run()
+            self.script.attcs.shutdown.assert_awaited_once_with(
+                wind_speed=12.0, wind_direction=30.0
+            )
 
 
 if __name__ == "__main__":
