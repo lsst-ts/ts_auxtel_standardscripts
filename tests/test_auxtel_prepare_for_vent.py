@@ -333,6 +333,27 @@ class TestPrepareForOnSky(
             self.script._open_vent_and_fan.assert_awaited_once()
             self.script._close_vent_and_fan.assert_awaited()
 
+    async def test_get_wind_uses_callback_sample(self):
+        # tel_airFlow has a callback, so get_wind cannot use aget.
+        async with self.make_script():
+            self.script.ess_remote = Mock()
+            self.script.config = types.SimpleNamespace(point_away_from_wind=True)
+            sample = types.SimpleNamespace(
+                speed=12.0, direction=30.0, private_sndStamp=utils.current_tai()
+            )
+            await self.script._air_flow_callback(sample)
+
+            assert await self.script.get_wind() == (12.0, 30.0)
+
+    async def test_prepare_for_vent_passes_wind(self):
+        async with self.make_script():
+            self.script.get_wind = AsyncMock(return_value=(12.0, 30.0))
+            self.script.atcs.prepare_for_vent = AsyncMock()
+            await self.script.prepare_for_vent()
+            self.script.atcs.prepare_for_vent.assert_awaited_once_with(
+                partially_open_dome=True, wind_speed=12.0, wind_direction=30.0
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

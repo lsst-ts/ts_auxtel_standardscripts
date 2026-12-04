@@ -22,6 +22,7 @@
 import logging
 import random
 import unittest
+from unittest.mock import AsyncMock, Mock
 
 from lsst.ts import standardscripts
 from lsst.ts.auxtel.standardscripts.prepare_for import PrepareForOnSky
@@ -70,6 +71,19 @@ class TestPrepareForOnSky(
             await self.configure_script(ignore=["inexistent"])
 
             assert not hasattr(self.script.latiss.check, "inexistent")
+
+    async def test_run_passes_wind(self):
+        async with self.make_script():
+            self.script.config = Mock(skip_vent_gates=True)
+            self.script.get_wind = AsyncMock(return_value=(12.0, 30.0))
+            self.script.atcs = AsyncMock()
+            self.script.latiss = AsyncMock()
+            self.script.atbuilding = AsyncMock()
+            self.script.track_for_time = 0.0
+            await self.script.run()
+            self.script.atcs.prepare_for_onsky.assert_awaited_once_with(
+                wind_speed=12.0, wind_direction=30.0
+            )
 
 
 if __name__ == "__main__":
