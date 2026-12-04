@@ -47,6 +47,12 @@ WIND_AVERAGE_WINDOW = 300.0
 # Extraction fan drive frequency (Hz) to use when venting.
 FAN_TARGET_FREQUENCY = 20
 
+# Time (s) to wait for an ESS airFlow sample.
+WIND_READ_TIMEOUT = 5.0
+
+# Maximum age (s) of an ESS airFlow sample for it to be considered valid.
+WIND_MAX_AGE = 600.0
+
 
 @dataclasses.dataclass
 class VentConstraints:
@@ -107,6 +113,10 @@ class PrepareForVent(salobj.BaseScript):
         # Rolling wind-speed history: deque of (speed_m_s, tai_timestamp).
         self._wind_history: collections.deque = collections.deque()
 
+        # Most recent ESS airFlow sample. The topic has a callback, so
+        # ``aget`` is not allowed and the callback keeps the latest sample.
+        self._last_air_flow: salobj.BaseMsgType | None = None
+
         # Track whether we opened the gate/fan so cleanup knows what to undo.
         self._vent_gate_opened = False
         self._fan_started = False
@@ -128,6 +138,15 @@ class PrepareForVent(salobj.BaseScript):
                         Stop venting when sun reaches this altitude.
                     type: number
                     default: 0.0
+                point_away_from_wind:
+                    description: >-
+                        If true, point the dome opening 180 degrees away from
+                        the incoming wind while the dome shutter moves (only
+                        when the wind speed is at least 10 m/s), then return
+                        the dome to its original azimuth. Ignored if no recent
+                        wind data is available.
+                    type: boolean
+                    default: true
                 skip_vent_gates:
                     description: >-
                         If true, skip all vent gate and extraction fan
@@ -228,7 +247,13 @@ class PrepareForVent(salobj.BaseScript):
             )
 
     async def prepare_for_vent(self):
-        await self.atcs.prepare_for_vent(partially_open_dome=True)
+        wind_speed, wind_direction = await self.get_wind()
+
+        await self.atcs.prepare_for_vent(
+            partially_open_dome=True,
+            wind_speed=wind_speed,
+            wind_direction=wind_direction,
+        )
 
     def get_sun_azel(self):
         """Get sun azel from ATCS.
@@ -270,6 +295,7 @@ class PrepareForVent(salobj.BaseScript):
 
     async def _air_flow_callback(self, air_flow: salobj.BaseMsgType) -> None:
         """Append an ESS airFlow sample to the rolling wind-speed history."""
+        self._last_air_flow = air_flow
         now = air_flow.private_sndStamp
         self._wind_history.append((air_flow.speed, now))
 
@@ -369,3 +395,46 @@ class PrepareForVent(salobj.BaseScript):
         )
 
         return time_sunset.unix_tai - utils.current_tai()
+
+    async def get_wind(self) -> tuple[float | None, float | None]:
+        """Read the current wind speed and direction from ESS.
+
+        Never raises: if the feature is disabled, or no valid and recent
+        data is available, returns ``(None, None)`` so the shutter operation
+        proceeds without pointing the dome away from the wind.
+
+        Returns
+        -------
+        speed : `float` or `None`
+            Wind speed (m/s).
+        direction : `float` or `None`
+            Direction the wind is coming from (deg, 0=north, 90=east).
+        """
+        if self.ess_remote is None or not self.config.point_away_from_wind:
+            return None, None
+
+        # The airFlow callback stores the latest sample; wait briefly for the
+        # first one in case the remote just started.
+        try:
+            await asyncio.wait_for(self._wait_for_air_flow(), WIND_READ_TIMEOUT)
+        except asyncio.TimeoutError:
+            self.log.warning(
+                f"No wind data from ESS:{ESS_INDEX}. "
+                "Continuing without wind information."
+            )
+            return None, None
+
+        air_flow = self._last_air_flow
+        speed, direction = air_flow.speed, air_flow.direction
+
+        age = utils.current_tai() - air_flow.private_sndStamp
+        if age > WIND_MAX_AGE:
+            self.log.warning(f"ESS wind data is {age:.0f} s old. Ignoring.")
+            return None, None
+
+        return float(speed), float(direction)
+
+    async def _wait_for_air_flow(self) -> None:
+        """Wait until an ESS airFlow sample has been received."""
+        while self._last_air_flow is None:
+            await asyncio.sleep(0.1)
