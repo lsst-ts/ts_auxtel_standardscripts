@@ -1,0 +1,8 @@
+Added new configurable feature to operations scripts to point the dome away from the wind while the shutter moves.
+Updated the following scripts:
+* ``atdome/open_dome.py``
+* ``atdome/close_dome.py``
+* ``prepare_for/onsky.py``
+* ``prepare_for/vent.py``
+* ``prepare_for/flats.py``
+* ``shutdown.py``
